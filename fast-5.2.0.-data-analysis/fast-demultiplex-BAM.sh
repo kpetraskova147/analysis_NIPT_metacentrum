@@ -18,7 +18,8 @@
 # =============================================================================
 mkdir -p /storage/brno12-cerit/home/petraskkar/basecalling/pbs_outputs/
 
-set -e
+set -euo pipefail
+trap 'echo "[KRITICKÁ CHYBA] Skript selhal na řádku $LINENO. Spadlý příkaz: $BASH_COMMAND" >&2; clean_scratch' TERM EXIT ERR
 
 if [ -z "${RUN_NUMBER:-}" ]; then
     echo "Chyba: Zadej RUN_NUMBER!" >&2

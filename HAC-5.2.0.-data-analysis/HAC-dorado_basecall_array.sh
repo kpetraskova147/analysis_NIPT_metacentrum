@@ -2,7 +2,7 @@
 # =============================================================================
 # PBS HLAVIČKA
 # =============================================================================
-#PBS -N fast-Dorado_Basecall_Array
+#PBS -N HAC-Dorado_Basecall_Array
 #PBS -l select=1:ncpus=8:mem=64gb:ngpus=1:scratch_local=800gb
 #PBS -l walltime=12:00:00
 #PBS -q gpu
@@ -20,14 +20,14 @@
         # Vytvoř složku RESULTS a v ní složku basecall_results (pro výsledky z Dorada) + alignment_results, wisecondorX_results, statistics_results
         # DATA: složku pod5_pass s mými .pod5 soubory - ve složkách: run1_pod5_pass, run2_pod5_pass, ...
         # Vytvoř si složku basecalling a v ní:
-        # 1. SKRIPT: 'dorado_basecall_array.sh'   (neni-roztrideny-barcodes-dorado_basecall.sh, slozky-barcodes-dorado_basecall.sh)
+        # 1. SKRIPT: 'HAC-dorado_basecall_array.sh'   (neni-roztrideny-barcodes-dorado_basecall.sh, slozky-barcodes-dorado_basecall.sh)
         # 2. SLOŽKA dorado-1.0.0-linux-x64 - (SOFTWARE) složka bin - soubor dorado
-        #                                  - (MODELY) složka models - dna_r10.4.1_e8.2_400bps_fast@v5.2.0/    - lidský genom
-        #                                                          (- dna_r10.4.1_e8.2_400bps_fast@v5.2.0_5mC_5hmC/   - methylace)
+        #                                  - (MODELY) složka models - dna_r10.4.1_e8.2_400bps_hac@v5.2.0/    - lidský genom
+        #                                                          (- dna_r10.4.1_e8.2_400bps_hac@v5.2.0_5mC_5hmC/   - methylace)
         # !! Uprav PBS -J pro počet barcode (např. -J 1-24 pro 24 barcodů)
 
         # pozn.: pokud chci sledovat metylaci, musím odstranit # před --modified-bases-models a použít model s metylací 
-        #        (dna_r10.4.1_e8.2_400bps_fast@v5.0.0_5mC_5hmC@v1) v 1. NASTAVENÍ UŽIVATELE (UPRAV POUZE TUTO ČÁST).
+        #        (dna_r10.4.1_e8.2_400bps_hac@v5.0.0_5mC_5hmC@v1) v 1. NASTAVENÍ UŽIVATELE (UPRAV POUZE TUTO ČÁST).
 
         # Nastavení: upravím cesty v 1. NASTAVENÍ UŽIVATELE (UPRAV POUZE TUTO ČÁST).
 
@@ -41,11 +41,11 @@
 mkdir -p "pbs_outputs"
 
 set -euo pipefail
-trap "clean_scratch" TERM EXIT
+trap 'echo "[KRITICKÁ CHYBA] Skript selhal na řádku $LINENO. Spadlý příkaz: $BASH_COMMAND" >&2; clean_scratch' TERM EXIT ERR
 
 if [ -z "${RUN_NUMBER:-}" ]; then
     echo "Chyba: RUN_NUMBER není nastaven." >&2
-    echo "Spuštění: qsub -v RUN_NUMBER=run1 fast-dorado_basecall_array.sh" >&2
+    echo "Spuštění: qsub -v RUN_NUMBER=run1 sup-dorado_basecall_array.sh" >&2
     exit 1
 fi
 
@@ -67,24 +67,24 @@ INPUT_ROOT="$BASE_DIR/${RUN_NUMBER}_pod5_pass"
 INPUT_DIR="$INPUT_ROOT/$BARCODE"
 
 # Výstupní data (.fastq)
-OUTPUT_ROOT="$BASE_DIR/RESULTS/fast-basecall_results"
-FINAL_OUTPUT_DIR="$OUTPUT_ROOT/fast-basecall_output_${RUN_NUMBER}"
+OUTPUT_ROOT="$BASE_DIR/RESULTS/HAC-basecall_results"
+FINAL_OUTPUT_DIR="$OUTPUT_ROOT/HAC-basecall_output_${RUN_NUMBER}"
 
 # Dorado originál (na Storage)
 DORADO_DIR="$WORK_DIR/dorado-2.0.0-linux-x64"
 DORADO_BIN="$DORADO_DIR/bin/dorado"
-MODEL="$DORADO_DIR/models/dna_r10.4.1_e8.2_400bps_fast@v5.2.0"
+MODEL="$DORADO_DIR/models/dna_r10.4.1_e8.2_400bps_hac@v5.2.0"
 KIT="SQK-NBD114-24"
 
 # Na scratchi
 LOCAL_DORADO_BIN="$SCRATCHDIR/dorado-2.0.0-linux-x64/bin/dorado"
-LOCAL_MODEL="$SCRATCHDIR/dorado-2.0.0-linux-x64/models/dna_r10.4.1_e8.2_400bps_fast@v5.2.0"
+LOCAL_MODEL="$SCRATCHDIR/dorado-2.0.0-linux-x64/models/dna_r10.4.1_e8.2_400bps_hac@v5.2.0"
 
 # Logy
 RUN_LOG_DIR="$WORK_DIR/run_logs"
-CENTRAL_LOG="$RUN_LOG_DIR/fast-basecall_history.txt"
+CENTRAL_LOG="$RUN_LOG_DIR/HAC-basecall_history.txt"
 JOB_LOG_DIR="$FINAL_OUTPUT_DIR/run_logs"
-JOB_LOG="$SCRATCHDIR/fast-basecall_info.txt"
+JOB_LOG="$SCRATCHDIR/HAC-basecall_info.txt"
 
 mkdir -p "$FINAL_OUTPUT_DIR"
 mkdir -p "$RUN_LOG_DIR"
@@ -113,7 +113,7 @@ cp -r "$DORADO_DIR" "$SCRATCHDIR/"
 mkdir -p "$SCRATCHDIR/pod5_data"
 cp -r "$INPUT_DIR/"* "$SCRATCHDIR/pod5_data/"
 
-TMP_FASTQ_GZ="$SCRATCHDIR/${RUN_NUMBER}-fast_${BARCODE}.fastq.gz"
+TMP_FASTQ_GZ="$SCRATCHDIR/${RUN_NUMBER}-HAC_${BARCODE}.fastq.gz"
 
 {
     echo "------------------------------------------------------------------"
@@ -149,13 +149,13 @@ gzip > "$TMP_FASTQ_GZ"
 # =============================================================================
 if [ ! -s "$TMP_FASTQ_GZ" ]; then
     echo "Chyba: Výsledný soubor je prázdný nebo se nevytvořil!" | tee -a "$JOB_LOG" >&2
-    cp "$JOB_LOG" "$FINAL_OUTPUT_DIR/fast-basecall_info_${BARCODE}.txt"
+    cp "$JOB_LOG" "$FINAL_OUTPUT_DIR/HAC-basecall_info_${BARCODE}.txt"
     exit 1
 fi
 
 echo "[4/4] Kopírování výsledků zpět na storage" | tee -a "$JOB_LOG"
 cp "$TMP_FASTQ_GZ" "$FINAL_OUTPUT_DIR/"
-cp "$JOB_LOG" "$FINAL_OUTPUT_DIR/fast-basecall_info_${BARCODE}.txt"
+cp "$JOB_LOG" "$FINAL_OUTPUT_DIR/HAC-basecall_info_${BARCODE}.txt"
 
-echo "Hotovo: $RUN_NUMBER / $BARCODE dne: $(date)" | tee -a "$FINAL_OUTPUT_DIR/fast-basecall_info_${BARCODE}.txt"
+echo "Hotovo: $RUN_NUMBER / $BARCODE dne: $(date)" | tee -a "$FINAL_OUTPUT_DIR/HAC-basecall_info_${BARCODE}.txt"
 clean_scratch

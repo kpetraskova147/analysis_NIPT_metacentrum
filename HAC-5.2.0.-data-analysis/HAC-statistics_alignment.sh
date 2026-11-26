@@ -2,7 +2,7 @@
 # =============================================================================
 # PBS HLAVIČKA - STATISTIKY - mosdepth a nanostat
 # =============================================================================
-#PBS -N fast-Stats_Mosdepth_Nano
+#PBS -N HAC-Stats_Mosdepth_Nano
 #PBS -l select=1:ncpus=8:mem=32gb:scratch_local=40gb
 #PBS -l walltime=4:00:00
 #PBS -q default
@@ -44,11 +44,11 @@
 # =============================================================================
 mkdir -p "pbs_outputs_statistics"
 set -euo pipefail
-trap "clean_scratch" TERM EXIT
+trap 'echo "[KRITICKÁ CHYBA] Skript selhal na řádku $LINENO. Spadlý příkaz: $BASH_COMMAND" >&2; clean_scratch' TERM EXIT ERR
 
 if [ -z "${RUN_NUMBER:-}" ]; then
     echo "Chyba: RUN_NUMBER není nastaven." >&2
-    echo "Spuštění: qsub -v RUN_NUMBER=run1 fast-statistics_alignment.sh" >&2
+    echo "Spuštění: qsub -v RUN_NUMBER=run1 HAC-statistics_alignment.sh" >&2
     exit 1
 fi
 if [ -z "${PBS_ARRAY_INDEX:-}" ]; then
@@ -58,7 +58,7 @@ fi
 
 BARCODE=$(printf "barcode%02d" "$PBS_ARRAY_INDEX")
 
-SAMPLE_NAME="${RUN_NUMBER}-fast_${BARCODE}"
+SAMPLE_NAME="${RUN_NUMBER}-HAC_${BARCODE}"
 
 # =============================================================================
 # 1. NASTAVENÍ UŽIVATELE A CEST
@@ -68,17 +68,17 @@ BASE_DIR="/storage/brno12-cerit/home/petraskkar"
 mkdir -p "$BASE_DIR/alignment/pbs_outputs_statistics"
 
 # Vstup nyní bere z minulé složky alignmentu (BAM soubory)
-BAM_INPUT_DIR="$BASE_DIR/RESULTS/fast-alignment_results/fast-alignment_output_${RUN_NUMBER}"
+BAM_INPUT_DIR="$BASE_DIR/RESULTS/HAC-alignment_results/HAC-alignment_output_${RUN_NUMBER}"
 INPUT_BAM="$BAM_INPUT_DIR/$SAMPLE_NAME.bam"
 INPUT_BAI="$BAM_INPUT_DIR/$SAMPLE_NAME.bam.bai"
 
 # Výsledky ze statistiky
-STATS_OUTPUT_DIR="$BASE_DIR/RESULTS/fast-statistics_results"
-RUN_STATS_OUTPUT_DIR="$STATS_OUTPUT_DIR/fast-statistics_output_${RUN_NUMBER}"
+STATS_OUTPUT_DIR="$BASE_DIR/RESULTS/HAC-statistics_results"
+RUN_STATS_OUTPUT_DIR="$STATS_OUTPUT_DIR/HAC-statistics_output_${RUN_NUMBER}"
 FINAL_stats_OUTPUT_DIR="$RUN_STATS_OUTPUT_DIR/$SAMPLE_NAME"
 
 LOG_DIR="$BASE_DIR/alignment/run_logs_statistics"
-CENTRAL_LOG="$LOG_DIR/fast-alignment_statistics_history.txt"
+CENTRAL_LOG="$LOG_DIR/HAC-alignment_statistics_history.txt"
 
 mkdir -p "$LOG_DIR" 
 mkdir -p "$STATS_OUTPUT_DIR" 
@@ -117,7 +117,7 @@ conda activate $BASE_DIR/conda_envs/env_stats_alignment
 # 4. PŘESUN DO SCRATCHE
 # =============================================================================
 cd "$SCRATCHDIR"
-JOB_LOG="$SCRATCHDIR/statistics_alignment_info.txt"
+JOB_LOG="$SCRATCHDIR/HAC-statistics_alignment_info.txt"
 echo "[1/3] Kopíruji BAM a BAI do scratche..." > "$JOB_LOG"
 
 cp "$INPUT_BAM" ./
@@ -244,16 +244,16 @@ EOF
 mkdir -p "${PLOTS_DIR}_clean"
 
 # 1. NanoStats.txt
-cp "$PLOTS_DIR/NanoStats.txt" "${PLOTS_DIR}_clean/NanoStats-fast.txt" 2>/dev/null || true
+cp "$PLOTS_DIR/NanoStats.txt" "${PLOTS_DIR}_clean/NanoStats-HAC.txt" 2>/dev/null || true
 
 # 2. NanoPlot-report.html
-cp "$PLOTS_DIR/NanoPlot-report.html" "${PLOTS_DIR}_clean/NanoPlot-report-fast.html" 2>/dev/null || true
+cp "$PLOTS_DIR/NanoPlot-report.html" "${PLOTS_DIR}_clean/NanoPlot-report-HAC.html" 2>/dev/null || true
 
-# 3. LengthvsQualityScatterPlot (bere loglength i běžnou verzi)
+# 3. LengthvsQualityScatterPlot
 cp "$PLOTS_DIR"/LengthvsQualityScatterPlot*dot.png "${PLOTS_DIR}_clean/" 2>/dev/null || true
 
 # 4. cfDNA_log_histogram.png
-cp "$PLOTS_DIR/cfDNA_log_histogram.png" "${PLOTS_DIR}_clean/cfDNA-fast_log_histogram.png" 2>/dev/null || true
+cp "$PLOTS_DIR/cfDNA_log_histogram.png" "${PLOTS_DIR}_clean/cfDNA-HAC_log_histogram.png" 2>/dev/null || true
 
 # Nahradíme původní složku vyčištěnou složkou
 rm -rf "$PLOTS_DIR"
@@ -269,9 +269,9 @@ FILES_TO_CHECK=(
     "$QUALITY_COVERAGE_FILE"
     "$NANOSTAT_FILE"
     "$MOSDEPTH_PREFIX.mosdepth.summary.txt"
-    "$PLOTS_DIR/NanoPlot-report-fast.html"
-    "$PLOTS_DIR/NanoStats-fast.txt"
-    "$PLOTS_DIR/cfDNA-fast_log_histogram.png"
+    "$PLOTS_DIR/NanoPlot-report-HAC.html"
+    "$PLOTS_DIR/NanoStats-HAC.txt"
+    "$PLOTS_DIR/cfDNA-HAC_log_histogram.png"
 )
 
 for FILE in "${FILES_TO_CHECK[@]}"; do
@@ -299,5 +299,5 @@ cp -r "$PLOTS_DIR" "$FINAL_stats_OUTPUT_DIR/"
 
 cp "$JOB_LOG" "$FINAL_stats_OUTPUT_DIR/"
 
-echo "ÚSPĚCH STATISTIKY: HOTOVO!" | tee -a "$FINAL_stats_OUTPUT_DIR/fast-statistics_alignment_info.txt"
+echo "ÚSPĚCH STATISTIKY: HOTOVO!" | tee -a "$FINAL_stats_OUTPUT_DIR/HAC-statistics_alignment_info.txt"
 rm -rf "$SCRATCHDIR"/*

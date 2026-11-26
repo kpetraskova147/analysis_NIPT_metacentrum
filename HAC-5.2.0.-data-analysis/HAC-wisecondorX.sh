@@ -2,7 +2,7 @@
 # =============================================================================
 # 0. PBS PARAMETRY
 # =============================================================================
-#PBS -N MinKNOW-WisecondorX_Analysis
+#PBS -N HAC-WisecondorX_Analysis
 #PBS -l select=1:ncpus=9:mem=32gb:scratch_local=20gb
 #PBS -l walltime=6:00:00
 #PBS -j oe
@@ -58,7 +58,7 @@
 # =============================================================================
 mkdir -p "pbs_outputs"
 set -euo pipefail
-trap "clean_scratch" TERM EXIT
+trap 'echo "[KRITICKÁ CHYBA] Skript selhal na řádku $LINENO. Spadlý příkaz: $BASH_COMMAND" >&2; clean_scratch' TERM EXIT ERR
 
 if [ -z "${RUN_NUMBER:-}" ]; then
     echo "Chyba: RUN_NUMBER není nastaven." >&2
@@ -78,9 +78,9 @@ fi
 BARCODE=$(printf "barcode%02d" "$PBS_ARRAY_INDEX")
 export BARCODE
 
-export ANALYSIS_TYPE="MinKNOW"
+export ANALYSIS_TYPE="HAC"
 
-SAMPLE_NAME="${RUN_NUMBER}-MinKNOW_${BARCODE}"
+SAMPLE_NAME="${RUN_NUMBER}-HAC_${BARCODE}"
 
 # =============================================================================
 # 1. NASTAVENÍ UŽIVATELE (UPRAV POUZE TUTO ČÁST)
@@ -90,12 +90,12 @@ WORK_DIR="$BASE_DIR/wisecondorX"
 
 mkdir -p "$WORK_DIR/pbs_outputs"
 
-INPUT_BAM_DIR="$BASE_DIR/RESULTS/MinKNOW-alignment_results"
-RUN_INPUT_DIR="$INPUT_BAM_DIR/Minknow-alignment_output_${RUN_NUMBER}"
-BAM_FILE="$RUN_INPUT_DIR/${RUN_NUMBER}_${BARCODE}.bam"
-BAI_FILE="$RUN_INPUT_DIR/${RUN_NUMBER}_${BARCODE}.bam.bai"
+INPUT_BAM_DIR="$BASE_DIR/RESULTS/HAC-alignment_results"
+RUN_INPUT_DIR="$INPUT_BAM_DIR/HAC-alignment_output_${RUN_NUMBER}"
+BAM_FILE="$RUN_INPUT_DIR/$SAMPLE_NAME.bam"
+BAI_FILE="$RUN_INPUT_DIR/$SAMPLE_NAME.bam.bai"
 
-HIST_FOLDER="$BASE_DIR/RESULTS/MinKNOW-statistics_results/MinKNOW-statistics_output_${RUN_NUMBER}/$SAMPLE_NAME"
+HIST_FOLDER="$BASE_DIR/RESULTS/HAC-statistics_results/HAC-statistics_output_${RUN_NUMBER}/$SAMPLE_NAME"
 HIST_FILE="$HIST_FOLDER/lengths_$SAMPLE_NAME.txt"
 NANOSTAT_FILE="$HIST_FOLDER/nanostat_$SAMPLE_NAME.txt"
 
@@ -103,15 +103,15 @@ REF_DIR="$WORK_DIR/references/reference_${DATUM}"
 REF_SIZES="1000 500 100"
 
 OUTPUT_DIR="$BASE_DIR/RESULTS"
-RUN_OUTPUT_DIR="$OUTPUT_DIR/MinKNOW-wisecondorX_results/wisecondorX_output_${RUN_NUMBER}-MinKNOW"
+RUN_OUTPUT_DIR="$OUTPUT_DIR/HAC-wisecondorX_results/wisecondorX_output_${RUN_NUMBER}-HAC"
 FINAL_OUTPUT_DIR="$RUN_OUTPUT_DIR/$SAMPLE_NAME"
 PLOTS_OUTPUT_DIR="$RUN_OUTPUT_DIR/PLOTS_$SAMPLE_NAME"
-EVALUATION_DIR="$OUTPUT_DIR/1-EVALUATION_MinKNOW/${RUN_NUMBER}_evaluation-MinKNOW/$SAMPLE_NAME"
-PLOTS_EVALUATION="$EVALUATION_DIR/PLOTS_${RUN_NUMBER}_MinKNOW"
+EVALUATION_DIR="$OUTPUT_DIR/1-EVALUATION_HAC/${RUN_NUMBER}_evaluation-HAC/$SAMPLE_NAME"
+PLOTS_EVALUATION="$EVALUATION_DIR/PLOTS_${RUN_NUMBER}_HAC"
 
-NPZ_OUTPUT_DIR="$WORK_DIR/MinKNOW-ALL_NPZ"
+NPZ_OUTPUT_DIR="$WORK_DIR/HAC-ALL_NPZ"
 RUN_LOG_DIR="$WORK_DIR/run_logs"
-CENTRAL_LOG="$RUN_LOG_DIR/wisecondorX_history-MinKNOW.txt"
+CENTRAL_LOG="$RUN_LOG_DIR/wisecondorX_history-HAC.txt"
 
 ENVIRONMENT_PATH="/storage/brno12-cerit/home/petraskkar/conda_envs/wisecondorX_env"
 STORAGE_WISE_ENV="/storage/brno12-cerit/home/petraskkar/wisecondorX/WisecondorX-LAB-NIPT/wisecondorx"
@@ -142,7 +142,7 @@ done
 # 3. PŘESUN DO SCRATCHE, INFO DO LOGŮ
 # =============================================================================
 cd "$SCRATCHDIR"
-JOB_LOG="$SCRATCHDIR/wisecondorX_info_MinKNOW.txt"
+JOB_LOG="$SCRATCHDIR/wisecondorX_info_HAC.txt"
 
 {
     echo "------------------------------------------------------------------"
@@ -290,15 +290,15 @@ done
 
 # 2. Zkopíruje zbytek dat do hlavní výstupní složky pro tento vzorek
 cp -r plots_* "$FINAL_OUTPUT_DIR/"
-cp "$JOB_LOG" "$FINAL_OUTPUT_DIR/wisecondorX_info-MinKNOW.txt"
+cp "$JOB_LOG" "$FINAL_OUTPUT_DIR/wisecondorX_info-HAC.txt"
 
 # Záloha původního konvertovaného .npz pro případné vytvoření nové reference
 cp "$TMP_NPZ" "$NPZ_OUTPUT_DIR/"
 
 # Přesun dat ze statistiky do evaluation složky
 cp "${NANOSTAT_FILE}" "$EVALUATION_DIR/"
-cp "${HIST_FOLDER}/plots_${SAMPLE_NAME}/cfDNA-MinKNOW_log_histogram.png" "$EVALUATION_DIR/cfDNA-length-${SAMPLE_NAME}.png"
-cp "${HIST_FOLDER}/plots_${SAMPLE_NAME}/NanoPlot-report-MinKNOW.html" "$EVALUATION_DIR/NanoPlot-report-${SAMPLE_NAME}.html"
+cp "${HIST_FOLDER}/plots_${SAMPLE_NAME}/cfDNA-HAC_log_histogram.png" "$EVALUATION_DIR/cfDNA-length-${SAMPLE_NAME}.png"
+cp "${HIST_FOLDER}/plots_${SAMPLE_NAME}/NanoPlot-report-HAC.html" "$EVALUATION_DIR/NanoPlot-report-${SAMPLE_NAME}.html"
 
 # =============================================================================
 # 7. KONTROLA ÚSPĚŠNÉHO ZKOPÍROVÁNÍ (pro všechna 3 rozlišení)
@@ -324,18 +324,18 @@ STATIC_FILES=(
 for CHECK_FILES in "${STATIC_FILES[@]}"; do
     if [ ! -f "$CHECK_FILES" ]; then
         KOPIROVANI_OK=false
-        echo "Chybí soubor: $(basename "$CHECK_FILES")" >> "$FINAL_OUTPUT_DIR/wisecondorX_info-MinKNOW.txt"
+        echo "Chybí soubor: $(basename "$CHECK_FILES")" >> "$FINAL_OUTPUT_DIR/wisecondorX_info-HAC.txt"
     fi
 done
 
-if [ "$KOPIROVANI_OK" = true ] && [ -f "$FINAL_OUTPUT_DIR/wisecondorX_info-MinKNOW.txt" ]; then
+if [ "$KOPIROVANI_OK" = true ] && [ -f "$FINAL_OUTPUT_DIR/wisecondorX_info-HAC.txt" ]; then
     {
         echo "Hotovo: $RUN_NUMBER / $BARCODE dne: $(date +%Y-%m-%d)"
         echo "Kopírování všech výsledků úspěšné. Mažu scratch."
-    } | tee -a "$FINAL_OUTPUT_DIR/wisecondorX_info-MinKNOW.txt"
-
+    } | tee -a "$FINAL_OUTPUT_DIR/wisecondorX_info-HAC.txt"
+    
     clean_scratch
 else
-    echo "KRITICKÁ CHYBA: Některé výsledky chybí, kopírování selhalo. Data zůstávají chráněna ve scratchi!" | tee -a "$FINAL_OUTPUT_DIR/wisecondorX_info-MinKNOW.txt" >&2
+    echo "KRITICKÁ CHYBA: Některé výsledky chybí, kopírování selhalo. Data zůstávají chráněna ve scratchi!" | tee -a "$FINAL_OUTPUT_DIR/wisecondorX_info-HAC.txt" >&2
     exit 1
 fi

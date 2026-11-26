@@ -10,7 +10,8 @@
 # =============================================================================
 # KROK 2: DEMULTIPLEXING METYLAČNÍCH DAT (BAM -> rozdělené BAMy)
 # =============================================================================
-set -e
+set -euo pipefail
+trap 'echo "[KRITICKÁ CHYBA] Skript selhal na řádku $LINENO. Spadlý příkaz: $BASH_COMMAND" >&2; clean_scratch' TERM EXIT ERR
 
 if [ -z "${RUN_NUMBER:-}" ]; then
     echo "Chyba: Zadej RUN_NUMBER!" >&2

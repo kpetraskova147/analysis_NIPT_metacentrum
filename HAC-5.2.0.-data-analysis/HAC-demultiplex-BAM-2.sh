@@ -2,7 +2,7 @@
 # =============================================================================
 # PBS HLAVIČKA
 # =============================================================================
-#PBS -N fast_2_Demux
+#PBS -N HAC_2_Demux
 #PBS -l select=1:ncpus=8:mem=200gb:scratch_local=1500gb
 #PBS -l walltime=24:00:00
 #PBS -j oe
@@ -16,7 +16,8 @@
 # 0. KONTROLA VSTUPNÍCH PROMĚNNÝCH
 # =============================================================================
 mkdir -p /storage/brno12-cerit/home/petraskkar/basecalling/pbs_outputs/
-set -e
+set -euo pipefail
+trap 'echo "[KRITICKÁ CHYBA] Skript selhal na řádku $LINENO. Spadlý příkaz: $BASH_COMMAND" >&2; clean_scratch' TERM EXIT ERR
 
 if [ -z "${RUN_NUMBER:-}" ]; then
     echo "Chyba: Zadej RUN_NUMBER!" >&2
@@ -27,8 +28,8 @@ fi
 # 1. NASTAVENÍ UŽIVATELE
 # =============================================================================
 BASE_DIR="/storage/brno12-cerit/home/petraskkar"
-INPUT_BAM="$BASE_DIR/RESULTS/fast-basecall_results/BAM-fast_barcoded_${RUN_NUMBER}/fast-unaligned_barcoded.bam"
-FINAL_OUTPUT_DIR="$BASE_DIR/RESULTS/fast-basecall_results/fast-basecall_output_${RUN_NUMBER}"
+INPUT_BAM="$BASE_DIR/RESULTS/HAC-basecall_results/BAM-HAC_barcoded_${RUN_NUMBER}/HAC-unaligned_barcoded.bam"
+FINAL_OUTPUT_DIR="$BASE_DIR/RESULTS/HAC-basecall_results/HAC-basecall_output_${RUN_NUMBER}"
 
 DORADO_DIR="$BASE_DIR/basecalling/dorado-2.0.0-linux-x64"
 LOCAL_DORADO_BIN="$SCRATCHDIR/dorado-2.0.0-linux-x64/bin/dorado"
@@ -50,7 +51,7 @@ echo "Rozděluji data podle hotových štítků..."
     --no-classify \
     --emit-fastq \
     --output-dir "$SCRATCHDIR/demultiplexed" \
-    "$SCRATCHDIR/fast-unaligned_barcoded.bam"
+    "$SCRATCHDIR/HAC-unaligned_barcoded.bam"
 
 # =============================================================================
 # 5. FILTROVÁNÍ, PŘEJMENOVÁNÍ A KOMPRESE
@@ -70,7 +71,7 @@ find . -type f \( -name "*.fastq" -o -name "*.fastq.gz" \) | while read FILE; do
     
     # Univerzální očištění jména: Vytáhne z cesty a názvu čistě jen slovo "barcodeXX"
     CLEAN_NAME=$(echo "$FILE" | sed -E 's/.*(barcode[0-9]+).*/\1/')
-    NEW_FILENAME="${RUN_NUMBER}-fast_${CLEAN_NAME}.fastq.gz"
+    NEW_FILENAME="${RUN_NUMBER}-HAC_${CLEAN_NAME}.fastq.gz"
     
     echo "Zpracovávám: $FILE -> $NEW_FILENAME"
     

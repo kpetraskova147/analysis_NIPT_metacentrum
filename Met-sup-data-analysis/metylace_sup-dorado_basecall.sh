@@ -41,7 +41,7 @@
 mkdir -p "pbs_outputs"
 
 set -euo pipefail
-trap "clean_scratch" TERM EXIT
+trap 'echo "[KRITICKÁ CHYBA] Skript selhal na řádku $LINENO. Spadlý příkaz: $BASH_COMMAND" >&2; clean_scratch' TERM EXIT ERR
 module add samtools
 
 if [ -z "${RUN_NUMBER:-}" ]; then

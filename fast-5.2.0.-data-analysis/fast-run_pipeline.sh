@@ -14,7 +14,7 @@
 # 0. KONTROLA VSTUPNÍCH PROMĚNNÝCH
 # =============================================================================
 set -euo pipefail
-trap "clean_scratch" TERM EXIT
+trap 'echo "[KRITICKÁ CHYBA] Skript selhal na řádku $LINENO. Spadlý příkaz: $BASH_COMMAND" >&2; clean_scratch' TERM EXIT ERR
 
 if [ -z "${RUN_NUMBER:-}" ] || [ -z "${DATUM:-}" ]; then
     echo "Chyba: Zadej RUN_NUMBER i DATUM!" >&2

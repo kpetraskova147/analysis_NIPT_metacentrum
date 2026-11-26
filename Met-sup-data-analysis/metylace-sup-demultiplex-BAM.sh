@@ -1,95 +1,103 @@
 #!/bin/bash
-# =============================================================================
-# PBS HLAVIČKA
-# =============================================================================
-#PBS -N Met-SUP_1_Basecall
+#PBS -N HAC-5_0_0-Rescue_Split_Mod
+#PBS -l select=1:ncpus=16:mem=200gb:ngpus=1:scratch_local=1000gb
+#PBS -l walltime=24:00:00
 #PBS -q gpu
-#PBS -l select=1:ncpus=8:mem=64gb:ngpus=1:scratch_local=1500gb
-#PBS -l walltime=48:00:00
 #PBS -j oe
 #PBS -m ae
 #PBS -M petraskkar@natur.cuni.cz
 
-# =============================================================================
-# 0. KONTROLA VSTUPNÍCH PROMĚNNÝCH
-# =============================================================================
-set -e
+mkdir -p "pbs_outputs"
+set -euo pipefail
 
-if [ -z "${RUN_NUMBER:-}" ]; then
-    echo "Chyba: Zadej RUN_NUMBER!" >&2
+trap 'clean_scratch' TERM EXIT
+trap 'echo "[KRITICKÁ CHYBA] Skript selhal na řádku $LINENO. Spadlý příkaz: $BASH_COMMAND" >&2' ERR
+
+if [ -z "${RUN_NUMBER:-}" ] || [ -z "${RESCUE_TYPE:-}" ]; then
+    echo "Chyba: RUN_NUMBER nebo RESCUE_TYPE není nastaven." >&2
     exit 1
 fi
 
-# =============================================================================
-# 1. NASTAVENÍ UŽIVATELE
-# =============================================================================
 BASE_DIR="/storage/brno12-cerit/home/petraskkar"
-INPUT_DIR="$BASE_DIR/${RUN_NUMBER}_pod5_pass"
+WORK_DIR="$BASE_DIR/basecalling"
+OUTPUT_ROOT="$BASE_DIR/RESULTS/HAC-5_0_0-basecall_results"
+FINAL_OUTPUT_DIR="$OUTPUT_ROOT/HAC-5_0_0-basecall_output_${RUN_NUMBER}"
 
-# Nová složka specificky pro metylační výsledky
-OUTPUT_DIR="$BASE_DIR/RESULTS/Met-SUP-basecall_results"
-FINAL_BAM_DIR="$OUTPUT_DIR/BAM-Met-SUP_barcoded_${RUN_NUMBER}"
+if [ "$RESCUE_TYPE" == "mixed" ]; then
+    INPUT_DIR="$BASE_DIR/${RUN_NUMBER}_pod5_rescue/mixed"
+elif [ "$RESCUE_TYPE" == "unclassified" ]; then
+    INPUT_DIR="$BASE_DIR/${RUN_NUMBER}_pod5_rescue/unclassified"
+else
+    echo "Neznámý typ: $RESCUE_TYPE" >&2
+    exit 1
+fi
 
-DORADO_DIR="$BASE_DIR/basecalling/dorado-2.0.0-linux-x64"
-# Zadejte POUZE základní model. Dorado si ten metylační (_5mC_5hmC) najde samo ve stejné složce!
-MODEL="$DORADO_DIR/models/dna_r10.4.1_e8.2_400bps_sup@v5.2.0"
-DORADO_BIN="$DORADO_DIR/bin/dorado"
-
-# Dorado ve scratchi
-LOCAL_DORADO_BIN="$SCRATCHDIR/dorado-2.0.0-linux-x64/bin/dorado"
-LOCAL_MODEL="$SCRATCHDIR/dorado-2.0.0-linux-x64/models/dna_r10.4.1_e8.2_400bps_sup@v5.2.0"
+DORADO_DIR="$WORK_DIR/dorado-2.0.0-linux-x64"
+LOCAL_DORADO_BIN="$SCRATCHDIR/dorado/bin/dorado"
+LOCAL_MODEL="$SCRATCHDIR/dorado/models/dna_r10.4.1_e8.2_400bps_hac@v5.0.0"
+# Cesta k metylačnímu modelu (zkontroluj přesný název verze ve složce models!)
+LOCAL_MOD_MODEL="$SCRATCHDIR/dorado/models/dna_r10.4.1_e8.2_400bps_hac@v5.0.0_5mCG_5hmCG@v3"
 KIT="SQK-NBD114-24"
 
-# =============================================================================
-# 2. KONTROLA VSTUPNÍCH DAT A PROSTŘEDÍ
-# =============================================================================
-if [ ! -d "$INPUT_DIR" ]; then
-    echo "Chyba: neexistuje vstupní adresář: $INPUT_DIR" >&2
-    exit 1
-fi
+mkdir -p "$FINAL_OUTPUT_DIR" "$WORK_DIR/run_logs"
+cd "$SCRATCHDIR"
+cp -r "$DORADO_DIR" "$SCRATCHDIR/dorado"
+mkdir -p "$SCRATCHDIR/pod5_rescue"
 
-if [ ! -x "$DORADO_BIN" ]; then
-    echo "Chyba: Dorado neexistuje nebo není spustitelné: $DORADO_BIN" >&2
-    exit 1
-fi
+echo "--- KOPÍROVÁNÍ POD5 ($RESCUE_TYPE) ---"
+find "$INPUT_DIR" -name "*.pod5" -exec cp {} "$SCRATCHDIR/pod5_rescue/" \;
 
-if [ ! -d "$MODEL" ]; then
-    echo "Chyba: model neexistuje: $MODEL" >&2
-    exit 1
-fi
-
-if [ -z "${SCRATCHDIR:-}" ]; then
-    echo "Chyba: SCRATCHDIR není nastaven." >&2
-    exit 1
-fi
-
-# =============================================================================
-# 3. PŘESUN DO SCRATCHE
-# =============================================================================
-echo "Kopíruji data a modely do rychlého scratche..."
-cd $SCRATCHDIR
-cp -r $DORADO_DIR $SCRATCHDIR/
-cp -r $INPUT_DIR $SCRATCHDIR/pod5_data
-
-# =============================================================================
-# 4. BASECALLING S METYLACEMI (Klíčový krok)
-# =============================================================================
-echo "Spouštím Basecalling na GPU s detekcí metylací (5mCG a 5hmCG)..."
-unset CUDA_VISIBLE_DEVICES
-
-# Příkaz obsahuje magický parametr --modified-bases
-"$LOCAL_DORADO_BIN" basecaller "$LOCAL_MODEL" "$SCRATCHDIR/pod5_data" \
-    --modified-bases 5mCG_5hmCG \
-    --kit-name "$KIT" \
+echo "--- BASECALLING + METYLACE (5mCG_5hmCG) ---"
+"$LOCAL_DORADO_BIN" basecaller "$LOCAL_MODEL" "$SCRATCHDIR/pod5_rescue" \
+    --modified-bases-models "$LOCAL_MOD_MODEL" \
+    --recursive \
     --min-qscore 9 \
-    --device cuda:0 > "$SCRATCHDIR/Met-SUP-unaligned_barcoded.bam"
+    --device cuda:0 > "$SCRATCHDIR/rescue_bulk.bam"
 
-# =============================================================================
-# 5. KOPÍROVÁNÍ VÝSLEDKŮ A ÚKLID
-# =============================================================================
-echo "Kopíruji metylační BAM zpět na domovské úložiště..."
-mkdir -p "$FINAL_BAM_DIR"
-cp "$SCRATCHDIR/Met-SUP-unaligned_barcoded.bam" "$FINAL_BAM_DIR/"
+echo "--- DEMULTIPLEXING ---"
+# Demux automaticky zachová metylační tagy (MM/ML) v každém výstupním BAMu
+"$LOCAL_DORADO_BIN" demux \
+    --kit-name "$KIT" \
+    --output-dir "$SCRATCHDIR/demuxed" \
+    "$SCRATCHDIR/rescue_bulk.bam"
 
-echo "Metylační Basecalling úspěšně dokončen!"
-clean_scratch
+echo "--- FILTRACE A UKLÁDÁNÍ ---"
+module add samtools/1.14-gcc-10.2.1-oyuzddu
+PROCESSED=0
+
+# Pojistka proti duplikaci dat při opakovaném spuštění
+rm -f "$FINAL_OUTPUT_DIR/${RUN_NUMBER}-HAC-5_0_0_*_rescued_${RESCUE_TYPE}.fastq.gz"
+rm -f "$FINAL_OUTPUT_DIR/${RUN_NUMBER}-HAC-5_0_0_*_rescued_${RESCUE_TYPE}.bam"
+
+while read DEMUX_BAM; do
+    if [[ "$DEMUX_BAM" =~ (barcode[0-9]{2}) ]]; then
+        BARCODE_STR="${BASH_REMATCH[1]}"
+    else
+        BARCODE_STR="unclassified_reads"
+    fi
+    
+    echo "Zpracovávám: $DEMUX_BAM -> přiřazeno k: $BARCODE_STR"
+    
+    RESCUE_FASTQ="$FINAL_OUTPUT_DIR/${RUN_NUMBER}-HAC-5_0_0_${BARCODE_STR}_rescued_${RESCUE_TYPE}.fastq.gz"
+    RESCUE_BAM="$FINAL_OUTPUT_DIR/${RUN_NUMBER}-HAC-5_0_0_${BARCODE_STR}_rescued_${RESCUE_TYPE}.bam"
+    
+    # Bezpečné slučování BAMů (zachovává MM/ML tagy pro modkit)
+    if [ -f "$RESCUE_BAM" ]; then
+        samtools cat -o "$SCRATCHDIR/temp.bam" "$RESCUE_BAM" "$DEMUX_BAM"
+        mv "$SCRATCHDIR/temp.bam" "$RESCUE_BAM" || export CLEAN_SCRATCH=false
+    else
+        cp "$DEMUX_BAM" "$RESCUE_BAM" || export CLEAN_SCRATCH=false
+    fi
+    
+    # Filtrace a komprese do FASTQ (>= 50 bp)
+    samtools fastq "$DEMUX_BAM" | \
+    awk 'BEGIN {OFS="\n"} \
+        {header=$0; getline seq; getline qheader; getline qseq; \
+        if (length(seq) >= 50) \
+        {print header, seq, qheader, qseq}}' | \
+    gzip >> "$RESCUE_FASTQ" || export CLEAN_SCRATCH=false
+    
+    PROCESSED=$((PROCESSED + 1))
+done < <(find "$SCRATCHDIR/demuxed" -type f -name "*.bam")
+
+echo "Hotovo. Zpracováno $PROCESSED BAM souborů. Výsledky uloženy do $FINAL_OUTPUT_DIR."

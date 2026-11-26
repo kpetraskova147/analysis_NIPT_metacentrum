@@ -2,7 +2,7 @@
 # =============================================================================
 # PBS HLAVIČKA - ALIGNMENT
 # =============================================================================
-#PBS -N HAC-Minimap2_Align
+#PBS -N fast-Minimap2_Align
 #PBS -l select=1:ncpus=16:mem=32gb:scratch_local=80gb
 #PBS -l walltime=6:00:00
 #PBS -q default
@@ -29,25 +29,25 @@
 # INSTRUKCE
 # =============================================================================
         # Vytvoř si složku alignment a v ní:
-        # 1. SKRIPT: 'HAC-alignment.sh'
+        # 1. SKRIPT: 'fast-alignment.sh'
         # 2. REFERENČNÍ GENOM: hg38.mmi - např. hg38.analysisSet.fa (stažený z Ensemblu nebo UCSC, musí být indexovaný minimap2 - hg38.mmi - ke staženína gitHubu)
         # Nastavení: upravím cesty v 1. NASTAVENÍ UŽIVATELE (UPRAV POUZE TUTO ČÁST).
         #          : upravím PBS -J pro počet vzorků (1-24 = 24 vzorků), které chci zpracovat a mailovou adresu pro notifikace.
         #          : upravím PBS -o pro uložení výstupů z PBS do složky pbs_outputs
         #          : upravím PBS -M - mailová adresa pro zaslání mailu při ukončení nebo selhání úlohy (nastav svou mailovou adresu)
 
-        # Spuštění: qsub -v RUN_NUMBER="run1" HAC-alignment.sh
+        # Spuštění: qsub -v RUN_NUMBER="run1" fast-alignment.sh
 
 # =============================================================================
 # 0. KONTROLA VSTUPNÍCH PROMĚNNÝCH
 # =============================================================================
 mkdir -p "pbs_outputs"
 set -euo pipefail
-trap "clean_scratch" TERM EXIT
+trap 'echo "[KRITICKÁ CHYBA] Skript selhal na řádku $LINENO. Spadlý příkaz: $BASH_COMMAND" >&2; clean_scratch' TERM EXIT ERR
 
 if [ -z "${RUN_NUMBER:-}" ]; then
     echo "Chyba: RUN_NUMBER není nastaven." >&2
-    echo "Spuštění: qsub -v RUN_NUMBER=run1 HAC-alignment.sh" >&2
+    echo "Spuštění: qsub -v RUN_NUMBER=run1 fast-alignment.sh" >&2
     exit 1
 fi
 if [ -z "${PBS_ARRAY_INDEX:-}" ]; then
@@ -66,20 +66,20 @@ FASTQ_FILE=".fastq.gz"
 mkdir -p "pbs_outputs"
 
 # Umístění vstupních dat - FASTQ soubory (výsledek ze sekvenace)
-INPUT_ROOT="$BASE_DIR/RESULTS/HAC-basecall_results"
-INPUT_DIR="$INPUT_ROOT/HAC-basecall_output_${RUN_NUMBER}"
+INPUT_ROOT="$BASE_DIR/RESULTS/fast-basecall_results"
+INPUT_DIR="$INPUT_ROOT/fast-basecall_output_${RUN_NUMBER}"
 
 # Umístění referenčního genomu (komprimovaný FASTA soubor)
 REF_GENOME="$BASE_DIR/alignment/reference_genome_Hg38/hg38.mmi"
 
 # Umístění pro výsledky z alignmetu - BAM soubory
 BAM_OUTPUT_DIR="$BASE_DIR/RESULTS"
-RUN_OUTPUT_DIR="$BAM_OUTPUT_DIR/HAC-alignment_results"
-FINAL_bam_OUTPUT_DIR="$RUN_OUTPUT_DIR/HAC-alignment_output_${RUN_NUMBER}"
+RUN_OUTPUT_DIR="$BAM_OUTPUT_DIR/fast-alignment_results"
+FINAL_bam_OUTPUT_DIR="$RUN_OUTPUT_DIR/fast-alignment_output_${RUN_NUMBER}"
 
 # Logy z alignmetu
 LOG_DIR="$BASE_DIR/alignment/run_logs"
-CENTRAL_LOG="$LOG_DIR/HAC-alignment_history.txt"
+CENTRAL_LOG="$LOG_DIR/fast-alignment_history.txt"
 
 mkdir -p "$LOG_DIR" 
 mkdir -p "$BAM_OUTPUT_DIR"
@@ -102,7 +102,7 @@ if [ -z "${SCRATCHDIR:-}" ]; then
     exit 1
 fi
 
-SAMPLE_NAME=${RUN_NUMBER}-HAC"_"${BARCODE}
+SAMPLE_NAME=${RUN_NUMBER}-fast"_"${BARCODE}
 
 # =============================================================================
 # 3. PŘÍPRAVA PROSTŘEDÍ - načtení modulu minimap2 pro alignment
@@ -115,13 +115,13 @@ module add minimap2
 # 4. PŘESUN DO SCRATCHE, INFO DO LOGŮ
 # =============================================================================
 cd "$SCRATCHDIR"
-echo "[1/3] Slučuji všechny FASTQ soubory z barcodu do scratche..." > HAC-alignment_info.txt
+echo "[1/3] Slučuji všechny FASTQ soubory z barcodu do scratche..." > fast-alignment_info.txt
 
 # Tento příkaz vezme všechny soubory a "vylije" je do jednoho
 cat "$INPUT_DIR"/*"$BARCODE"*"$FASTQ_FILE" > ./input.fastq.gz
 cp "$REF_GENOME" ./hg38.mmi
 
-JOB_LOG="$SCRATCHDIR/HAC-alignment_info.txt"
+JOB_LOG="$SCRATCHDIR/fast-alignment_info.txt"
 TMP_BAM="$SCRATCHDIR/${RUN_NUMBER}_${BARCODE}.bam"              # dočasný BAM soubor ve scratchi
 TMP_BAM_BAI="$SCRATCHDIR/${RUN_NUMBER}_${BARCODE}.bam.bai"      # dočasný indexovaný BAM soubor ve scratchi
 
@@ -188,7 +188,7 @@ echo "[3/3] Kopíruji výsledky do $FINAL_bam_OUTPUT_DIR..." | tee -a "$JOB_LOG"
 
 cp "$TMP_BAM" "$FINAL_bam_OUTPUT_DIR/${SAMPLE_NAME}.bam"
 cp "$TMP_BAM_BAI" "$FINAL_bam_OUTPUT_DIR/${SAMPLE_NAME}.bam.bai"
-cp "$JOB_LOG" "$FINAL_bam_OUTPUT_DIR/HAC-alignment_info.txt"
+cp "$JOB_LOG" "$FINAL_bam_OUTPUT_DIR/fast-alignment_info.txt"
 
-echo "ÚSPĚCH: HOTOVO! Výsledky zkopírovány do $FINAL_bam_OUTPUT_DIR" | tee -a "$FINAL_bam_OUTPUT_DIR/HAC-alignment_info.txt"
+echo "ÚSPĚCH: HOTOVO! Výsledky zkopírovány do $FINAL_bam_OUTPUT_DIR" | tee -a "$FINAL_bam_OUTPUT_DIR/fast-alignment_info.txt"
 rm -rf $SCRATCHDIR/*

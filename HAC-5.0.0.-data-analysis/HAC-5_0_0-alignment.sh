@@ -43,7 +43,7 @@
 # =============================================================================
 mkdir -p "pbs_outputs"
 set -euo pipefail
-trap "clean_scratch" TERM EXIT
+trap 'echo "[KRITICKÁ CHYBA] Skript selhal na řádku $LINENO. Spadlý příkaz: $BASH_COMMAND" >&2; clean_scratch' TERM EXIT ERR
 
 if [ -z "${RUN_NUMBER:-}" ]; then
     echo "Chyba: RUN_NUMBER není nastaven." >&2
@@ -89,7 +89,7 @@ mkdir -p "$FINAL_bam_OUTPUT_DIR"
 # =============================================================================
 # 2. KONTROLA VSTUPNÍCH DAT A PROSTŘEDÍ
 # =============================================================================
-if ! ls "$INPUT_DIR"/*.fastq.gz 1> /dev/null 2>&1; then
+if ! ls "$INPUT_DIR"/*$FASTQ_FILE 1> /dev/null 2>&1; then
     echo "CHYBA: Ve složce $INPUT_DIR nebyly nalezeny žádné .fastq.gz soubory!" | tee -a $CENTRAL_LOG
     exit 1
 fi
@@ -118,7 +118,7 @@ cd "$SCRATCHDIR"
 echo "[1/3] Slučuji všechny FASTQ soubory z barcodu do scratche..." > HAC-5_0_0-alignment_info.txt
 
 # Tento příkaz vezme všechny soubory a "vylije" je do jednoho
-cat "$INPUT_DIR"/*"$BARCODE"*"$FASTQ_FILE" > ./input.fastq.gz
+cat "$INPUT_DIR"/*"$BARCODE"*"$FASTQ_FILE" > ./input$FASTQ_FILE
 cp "$REF_GENOME" ./hg38.mmi
 
 JOB_LOG="$SCRATCHDIR/HAC-5_0_0-alignment_info.txt"
@@ -148,7 +148,7 @@ TMP_SAM="$SCRATCHDIR/${RUN_NUMBER}_${BARCODE}.sam"
 minimap2 -ax map-ont -t 16 --MD \
     -R "@RG\tID:${SAMPLE_NAME}\tSM:${SAMPLE_NAME}" \
     ./hg38.mmi \
-    ./input.fastq.gz > "$TMP_SAM"
+    ./input${FASTQ_FILE} > "$TMP_SAM"
 
 echo "Přepínám moduly: Vypínám Minimap2, zapínám Samtools..." | tee -a "$JOB_LOG"
 module purge
