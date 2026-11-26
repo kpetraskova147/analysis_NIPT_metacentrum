@@ -32,8 +32,8 @@ for file in "$INPUT_DIR"/*hist*; do
     
     # Výpočet poměru pomocí tvého awk příkazu
     RATIO=$(awk '{ 
-        if($1 >= 100 && $1 <= 150) { short += $3 } 
-        else if($1 >= 160 && $1 <= 200) { long += $3 } 
+        if($1 >= 120 && $1 <= 150) { short += $3 } 
+        else if($1 >= 163 && $1 <= 169) { long += $3 } 
     } 
     END { 
         if(long > 0) { printf "%.4f", short / long } 
