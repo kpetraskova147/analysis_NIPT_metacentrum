@@ -5,6 +5,8 @@
 #PBS -q default
 #PBS -j oe
 
+set -euo pipefail
+
 echo "1. Přesouvám se do složky wisecondorX..." >> /storage/brno12-cerit/home/petraskkar/conda_envs/instal_wisecondorx_log.txt
 cd /storage/brno12-cerit/home/petraskkar/wisecondorX
 

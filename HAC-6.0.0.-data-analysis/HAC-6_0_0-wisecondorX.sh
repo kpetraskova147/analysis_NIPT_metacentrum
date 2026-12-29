@@ -238,13 +238,13 @@ if [ "$RAW_READS" -lt 3000000 ]; then
     SEQ_QC_STATUS="FAIL (Low Reads)"
 elif [ "$MED_LEN" -lt 140 ] || [ "$MED_LEN" -gt 250 ]; then
     SEQ_QC_STATUS="FAIL (Contamination)"
-elif [ "$MED_QUAL" -lt 15 ]; then
+elif [ "$MED_QUAL_INT" -lt 15 ]; then
     SEQ_QC_STATUS="FAIL (Poor Quality)"
 elif [ "$POOR_ACCURACY" -eq 1 ]; then
     SEQ_QC_STATUS="FAIL (Poor Accuracy)"
 fi
 
-export SEQ_QC_STATUS AVG_IDENTITY CURRENT_FF="$MY_FF" LEGEND_PLACEMENT="bottom"
+export SEQ_QC_STATUS MEDIAN_QSCORE="$MED_QUAL" LEGEND_PLACEMENT="bottom"
 
 for REF_SIZE in ${REF_SIZES}; do
     CURRENT_REF="reference_${REF_SIZE}kb.npz"
